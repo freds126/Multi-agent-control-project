@@ -23,6 +23,7 @@ struct nodes_struct {
   int node_address;
   bool active;
   float  gain;
+  int u;
 };
 
 nodes_struct nodes[3];
@@ -131,7 +132,24 @@ void setup() {
   }
 }
 
-
+/*calculates the PWM needed to reach the reference based on the other luminaires
+(gready algorithm)*/
+int calculate_u(int r; float d){
+  int i,u=0;
+  float my_gain=0;
+  //u1(i) = (r1 - d1)/k11 - k12*u2(i-1)/k11 - k13*u3(i-1)/k11;
+  for(i=0;i<3;i++){
+    if(nodes[i].node_adress==node_adress){
+      my_gain=nodes[i].node_adress;
+      u+= (r - d);
+    }
+    else{
+      u+= nodes[i].gain * nodes[i].u;
+    }
+  }
+  u=u/my_gain;
+  return(u);
+}
 
 /**************************************READ MESSAGES****************************************** */
 
