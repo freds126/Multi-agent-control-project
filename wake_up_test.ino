@@ -55,6 +55,13 @@ void setup() {
   for (int i = 0;i < 3;i++) {
     Serial.print("node: ");Serial.print(nodes[i].node_address);Serial.print(" active: ");Serial.println(nodes[i].active);
   }
+  //calculate lux at 0
+  if(node_address==nodes[0].node_address){
+    //wait for 2 acks
+  }
+  else{
+    //send ack
+  }
 }
 
 /*float Get_Gain(Lux0, LuxMax){
@@ -62,31 +69,13 @@ void setup() {
   return Gain;
 }*/
 
-//Packs 4 bytes into an unsigned int
+//Packs 4 bytes into an unsigned int, currrently not used
 uint32_t bytes_to_msg(uint8_t * b) {
   uint32_t b0 {b[0]}, b1 {b[1]},b2 {b[2]},b3 {b[3]};
   return b0 + (b1 << 8) + (b2 << 16) + (b3 << 24);
 }
-int bytes_to_msg_k(uint8_t * b, int n_bytes, int start_index) {
-  int k = 0;
-  int message_value_int = 0;
-  for(int i = start_index; i < start_index + n_bytes; i++){
-    message_value_int += (b[i] << 8*(k));
-    k++;
-  }
-  return(message_value_int);
-}
-//Unpacks number to k bytes
-void msg_to_bytes_k(uint32_t msg, uint8_t * bytes,int n_bytes, int start_index) {
-  int k=0;
-  for(int i= start_index;i<start_index+n_bytes;i++){ // n_bytes is size of msg, excluding msg type
-    bytes[i] = (msg >> 8*(k));
-    k++;
-  }
-  
-} 
 
-//Packs the CAN frame contents into a byte vector
+//Unpacks the CAN frame contents from a received message into a byte vector
 int can_frame_to_msg(can_frame * frm, uint8_t * b ) {
   int id;
   int n_bytes = frm -> can_dlc;
@@ -97,6 +86,30 @@ int can_frame_to_msg(can_frame * frm, uint8_t * b ) {
   return(id);
 }
 
+/*reads part of the byte vector "b" from a received message starting at "start_index"
+and converts it to an integer, you have to specify how many bytes you want to convert at a time
+Returns the message as an integer
+Note: you have to call this function for each different value in the data of the message*/
+int bytes_to_msg_k(uint8_t * b, int n_bytes, int start_index) {
+  int k = 0;
+  int message_value_int = 0;
+  for(int i = start_index; i < start_index + n_bytes; i++){
+    message_value_int += (b[i] << 8*(k));
+    k++;
+  }
+  return(message_value_int);
+}
+
+/*packs an integer "msg" to "n_bytes" bytes, starting at "start_index" of "bytes" vector
+note: it's the reverse operation of bytes_to_msg_k*/
+void msg_to_bytes_k(uint32_t msg, uint8_t * bytes,int n_bytes, int start_index) {
+  int k=0;
+  for(int i= start_index;i<start_index+n_bytes;i++){ // n_bytes is size of msg, excluding msg type
+    bytes[i] = (msg >> 8*(k));
+    k++;
+  }
+} 
+/*sends a byte vector "m_bytes" of size "m_size" as a message of type "messag_type" */
 void send_message_k(unsigned int message_type, uint8_t* m_bytes, int m_size){
   canMsgTx.can_dlc = m_size + 1; // m_size is size of msg, excluding msg_type
   canMsgTx.can_id = node_address;
