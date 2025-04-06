@@ -233,12 +233,12 @@ void send_message_k(unsigned int message_type, uint8_t* m_bytes, int m_size){
   for(int i=0;i<m_size;i++){
     canMsgTx.data[i+1]=m_bytes[i];
   }
-  /*if (message_type == REF_CHANGE) {
+  if (message_type == REF_CHANGE) {
     Serial.print("sent id: ");Serial.print(node_address);Serial.print(" | sent type ");Serial.print(canMsgTx.data[0]);
     if(m_size>0) {
       Serial.print(" | sent ack id: ");Serial.println(canMsgTx.data[1]);
     }  // debugging
-  }*/
+  }
   err = can0.sendMessage(&canMsgTx);
   if (err != MCP2515::ERROR_OK) {
       Serial.println("Failed to send message.");
@@ -347,6 +347,7 @@ void check_command(char* buff){
           else{
             msg_to_bytes_k( target_node_id, bytes, 1, 0);
             msg_to_bytes_k( val, bytes, 1, 1);
+            Serial.print(bytes[0]);Serial.print(" ");Serial.print(bytes[1]);
             send_message_k( REF_CHANGE,bytes,2);
           }
           Serial.println("ack");
@@ -523,6 +524,9 @@ void loop() {
       sender_id = can_frame_to_msg( &canMsgRx, recv_buffer );
       //Serial.print("recv type: ");Serial.print(recv_buffer[0]);Serial.print(" | recv ack id: ");Serial.print(recv_buffer[1]);Serial.print(" | sender id: ");Serial.println(sender_id);  
       //Serial.println("Reading..");
+      if (recv_buffer[0] == REF_CHANGE) {
+        Serial.print("REF_CHANGE: ");Serial.print(recv_buffer[1]);Serial.println(recv_buffer[2]);
+      }
       if ((recv_buffer[0] == U_CALC)) {
         
         for(i=0;i<3;i++){
