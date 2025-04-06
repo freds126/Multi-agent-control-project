@@ -25,10 +25,6 @@ int u_ff = 0;
 int U_ITERATIONS=0;
 int U_RECEIVED = 0;
 int MAX_ITER=10;
-//const int R_FIXED = 10000;
-//const float Vcc = 3.3;
-//const float GAMMA = 0.8;
-//const float b = 1892872.0334405; // b ~ 10^6.277
 struct nodes_struct {
   int node_address;
   bool active;
@@ -61,7 +57,7 @@ int r {0};
 /*************************************************************************************** */
 
 /*calculates the PWM needed to reach the reference based on the other luminaires
-(gready algorithm)*/
+(greedy algorithm)*/
 int calculate_u(int r, float d){
   int i,u=0;
   float my_gain=0;
