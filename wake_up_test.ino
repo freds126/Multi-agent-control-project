@@ -182,6 +182,10 @@ void setup() {
   }
 }
 
+
+
+/**************************************READ MESSAGES****************************************** */
+
 //Unpacks the CAN frame contents from a received message into a byte vector
 int can_frame_to_msg(can_frame * frm, uint8_t * b ) {
   int id;
