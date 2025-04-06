@@ -6,5 +6,8 @@
 #define GAIN_START 2
 #define GAIN_ACK 3
 #define GAIN_STOP 4
+#define U_CALC 5
+#define REF_CHANGE 6
+#define CMD 7
 
 #endif
