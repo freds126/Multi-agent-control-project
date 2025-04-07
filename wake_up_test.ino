@@ -64,7 +64,7 @@ int calculate_u(int r, float d){
   //u1(i) = (r1 - d1)/k11 - k12*u2(i-1)/k11 - k13*u3(i-1)/k11;
   for(i=0;i<3;i++){
     if(nodes[i].node_address==node_address){
-      my_gain=nodes[i].node_address;
+      my_gain=nodes[i].gain;
       u+= (r - d);
     }
     else{
@@ -72,6 +72,12 @@ int calculate_u(int r, float d){
     }
   }
   u=u/my_gain;
+  if(u<0){
+    u=0;
+  }
+  else if(u>4095){
+    u=4095;
+  }
   return(u);
 }
 
@@ -343,6 +349,11 @@ void check_command(char* buff){
         if(t != nullptr){
           if(target_node_id== node_address){
             r = val;
+            //even if the ref change is for you, send the message
+            msg_to_bytes_k( target_node_id, bytes, 1, 0);
+            msg_to_bytes_k( val, bytes, 1, 1);
+            Serial.print(bytes[0]);Serial.print(" ");Serial.print(bytes[1]);
+            send_message_k( REF_CHANGE,bytes,2);
           }
           else{
             msg_to_bytes_k( target_node_id, bytes, 1, 0);
@@ -520,7 +531,7 @@ void loop() {
   */
 
   /*read messages*/
-  while ((err = can0.readMessage(&canMsgRx)) == MCP2515::ERROR_OK) {        
+  if ((err = can0.readMessage(&canMsgRx)) == MCP2515::ERROR_OK) {        
       sender_id = can_frame_to_msg( &canMsgRx, recv_buffer );
       //Serial.print("recv type: ");Serial.print(recv_buffer[0]);Serial.print(" | recv ack id: ");Serial.print(recv_buffer[1]);Serial.print(" | sender id: ");Serial.println(sender_id);  
       //Serial.println("Reading..");
@@ -528,21 +539,31 @@ void loop() {
         Serial.print("REF_CHANGE: ");Serial.print(recv_buffer[1]);Serial.println(recv_buffer[2]);
       }
       if ((recv_buffer[0] == U_CALC)) {
-        
+        int u_recv;
         for(i=0;i<3;i++){
           if(nodes[i].node_address==sender_id){
-            nodes[i].gain = recv_buffer[1];
+            nodes[i].u = bytes_to_msg_k(recv_buffer,2, 1);
+            u_recv = nodes[i].u;
+            //nodes[i].u = recv_buffer[1];
             U_RECEIVED ++;
           }   
+
         } 
+        Serial.print("u recv ");Serial.println(u_recv);
         //send message
       }
-      else if ((recv_buffer[0] == REF_CHANGE) && (recv_buffer[1] == node_address)) {
-        r = recv_buffer[2]; 
+      else if ((recv_buffer[0] == REF_CHANGE)) {
         float d = 0;
         u_ff = calculate_u(r, d);
-        Serial.println("REF_CHANGE");
-        // send message
+
+        //pack message 
+        msg_to_bytes_k( u_ff, send_buffer, 2, 0);
+        send_message_k(U_CALC,send_buffer,2); // send u calc msg
+        if(recv_buffer[1] == node_address){
+          r = recv_buffer[2];
+          Serial.println("REF_CHANGE");
+
+        }
       }
       else if (recv_buffer[0] == CMD){
           //transform recv_buffer[1] into string buff
@@ -554,22 +575,34 @@ void loop() {
       }
   }
   //Serial.print("U_RECEIVED: ");Serial.println(U_RECEIVED);
-  if (U_RECEIVED > 2) {
+  if (U_RECEIVED >= 2) {
     u_ff = calculate_u(r, 0);           // calculate your new u based on other nodes' u's
+    Serial.print("U_RECEIVED >= ");Serial.println(u_ff, 9);
     U_ITERATIONS ++;
     U_RECEIVED = 0;
+    //pack message 
+    if (U_ITERATIONS < MAX_ITER) {        // set the agreed upon u
+      msg_to_bytes_k( u_ff, send_buffer, 2, 0);
+      send_message_k(U_CALC,send_buffer,0); // send u calc msg
+      delay(50);
+    }
+    
   }
-  delay(50);
-  send_message_k(U_CALC,send_buffer,0); // send u calc msg
+  
   //Serial.print("U_ITERATIONS: ");Serial.println(U_ITERATIONS);
-  if (U_ITERATIONS > MAX_ITER) {        // set the agreed upon u
+  if (U_ITERATIONS >= MAX_ITER) {        // set the agreed upon u
     u = u_ff;
+    analogWrite(LED_PIN, u);
+    delay(500);
     U_ITERATIONS = 0;
     Serial.print("u : ");Serial.println(u);
+    float read_adc = analogRead(A0);
+    float lux_final = analogToLux(read_adc);
+    Serial.print("Lux: ");Serial.println(lux_final);
   }
   
-  
-    
-  
 
+
+
+  
 }
