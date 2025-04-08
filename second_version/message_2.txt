@@ -1,0 +1,66 @@
+void wake_up() {
+  unsigned long send_delay = 1000;
+  uint8_t recv_buffer[8], send_buffer[8];
+  int sender_id;
+  unsigned long curr_time = millis();
+  prev_time = curr_time;  // ensure prev_time is initialized
+
+  while (NUM_ACTIVE_NODES < NUMBER_OF_NODES) {
+    curr_time = millis();
+
+    // Send wakeup message periodically
+    if (curr_time - prev_time > send_delay) {
+      prev_time = curr_time;
+      send_message_k(WAKEUP_M, send_buffer, 0); // broadcast wake-up
+      delay(100);
+    }
+
+    // Listen for incoming messages
+    while ((err = can0.readMessage(&canMsgRx)) == MCP2515::ERROR_OK) {
+      sender_id = can_frame_to_msg(&canMsgRx, recv_buffer);
+
+      // If received message is a wake-up message
+      if (recv_buffer[0] == WAKEUP_M) {
+        // Check if sender is already in the list
+        bool already_known = false;
+        for (int i = 0; i < NUMBER_OF_NODES; i++) {
+          if (nodes[i].node_address == sender_id) {
+            already_known = true;
+            break;
+          }
+        }
+
+        // If sender is new, add to nodes list
+        if (!already_known) {
+          for (int i = 0; i < NUMBER_OF_NODES; i++) {
+            if (nodes[i].node_address == -1) {  // free spot
+              nodes[i].node_address = sender_id;
+              nodes[i].active = 1;
+              NUM_ACTIVE_NODES++;
+              Serial.print("New active node: ");
+              Serial.println(sender_id);
+              break;
+            }
+          }
+        }
+      }
+
+      delay(100);  // brief pause after message handling
+    }
+  }
+
+  // Final wake-up message to ensure everyone hears it
+  send_message_k(WAKEUP_M, send_buffer, 0);
+  delay(100);
+
+  // Sort the nodes array by node_address using bubble sort
+  for (int i = 0; i < NUMBER_OF_NODES - 1; i++) {
+    for (int j = 0; j < NUMBER_OF_NODES - i - 1; j++) {
+      if (nodes[j].node_address > nodes[j + 1].node_address) {
+        nodes_struct temp = nodes[j];
+        nodes[j] = nodes[j + 1];
+        nodes[j + 1] = temp;
+      }
+    }
+  }
+}

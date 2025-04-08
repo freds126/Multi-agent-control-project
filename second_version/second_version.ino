@@ -2,7 +2,7 @@
 #include "pid.h"
 #include "message_protocol.h"
 #include <CircularBuffer.hpp>
-#define NUMBER_OF_NODES 3
+#define NUMBER_OF_NODES 2
 
 pico_unique_board_id_t pico_board_id; // full id
 uint8_t node_address; // short id
@@ -174,7 +174,7 @@ void setup() {
     }
   }
   Serial.print("My node is: ");Serial.println(node_address);
-  for (int i = 0;i < 3;i++) {
+  for (int i = 0;i < NUMBER_OF_NODES;i++) {
     Serial.print("gain to node: ");Serial.print(nodes[i].node_address);Serial.print(" ");Serial.println(nodes[i].gain,7);
   }
 }
@@ -254,8 +254,75 @@ float analogToLux(int read_adc) {
   return Lux; 
 }
 
-void wake_up(){
-  delay(3000);
+void wake_up() {
+  unsigned long send_delay = 1000;
+  uint8_t recv_buffer[8], send_buffer[8];
+  int sender_id;
+  unsigned long curr_time = millis();
+  prev_time = curr_time;  // ensure prev_time is initialized
+
+  while (NUM_ACTIVE_NODES < NUMBER_OF_NODES) {
+    curr_time = millis();
+
+    // Send wakeup message periodically
+    if (curr_time - prev_time > send_delay) {
+      prev_time = curr_time;
+      send_message_k(WAKEUP_M, send_buffer, 0); // broadcast wake-up
+      //delay(100);
+    }
+
+    // Listen for incoming messages
+    while ((err = can0.readMessage(&canMsgRx)) == MCP2515::ERROR_OK) {
+      sender_id = can_frame_to_msg(&canMsgRx, recv_buffer);
+
+      // If received message is a wake-up message
+      if (recv_buffer[0] == WAKEUP_M) {
+        // Check if sender is already in the list
+        bool already_known = false;
+        for (int i = 0; i < NUMBER_OF_NODES; i++) {
+          if (nodes[i].node_address == sender_id) {
+            already_known = true;
+            break;
+          }
+        }
+
+        // If sender is new, add to nodes list
+        if (!already_known) {
+          for (int i = 0; i < NUMBER_OF_NODES; i++) {
+            if (nodes[i].node_address == -1) {  // free spot
+              nodes[i].node_address = sender_id;
+              nodes[i].active = 1;
+              NUM_ACTIVE_NODES++;
+              Serial.print("New active node: ");
+              Serial.println(sender_id);
+              break;
+            }
+          }
+        }
+      }
+
+      //delay(100);  // brief pause after message handling
+    }
+  }
+
+  // Final wake-up message to ensure everyone hears it
+  delay(100);
+  send_message_k(WAKEUP_M, send_buffer, 0);
+
+  // Sort the nodes array by node_address using bubble sort
+  for (int i = 0; i < NUMBER_OF_NODES - 1; i++) {
+    for (int j = 0; j < NUMBER_OF_NODES - i - 1; j++) {
+      if (nodes[j].node_address > nodes[j + 1].node_address) {
+        nodes_struct temp = nodes[j];
+        nodes[j] = nodes[j + 1];
+        nodes[j + 1] = temp;
+      }
+    }
+  }
+}
+
+
+void wake_up_old(){
   unsigned long send_delay = 1000;
   uint32_t ack_id; 
   unsigned int message_type=0;
@@ -263,8 +330,7 @@ void wake_up(){
   int sender_id;
   unsigned long curr_time = millis();
   int NUM_ACKS = 0;
-  send_message_k(WAKEUP_M,send_buffer,0); // send wake up msg
-  delay(1000);
+  //send_message_k(WAKEUP_M,send_buffer,0); // send wake up msg
 
   
   while ((NUM_ACKS < NUMBER_OF_NODES-1) || (NUM_ACTIVE_NODES < NUMBER_OF_NODES)) { 
@@ -274,7 +340,6 @@ void wake_up(){
       send_message_k(WAKEUP_M,send_buffer,0); // send wake up msg
       delay(100);
     }
-    //Serial.println(err);
     while ((err = can0.readMessage(&canMsgRx)) == MCP2515::ERROR_OK) {   
     
       sender_id = can_frame_to_msg( &canMsgRx, recv_buffer );
@@ -318,7 +383,7 @@ void wake_up(){
           }
         }
       }
-      delay(100);
+      delay(1000);
     }
   }
   for (int i = 0; i < NUMBER_OF_NODES - 1; i++) {
@@ -578,8 +643,9 @@ void loop() {
         float d = 0;
         u_ff = calculate_u(r, d);
         Serial.println("REF_CHANGE");
-        //pack message (TO DO!)
-        send_message_k(U_CALC,send_buffer,0); // send u calc msg
+        //pack message 
+        msg_to_bytes_k( u_ff, send_buffer, 2, 0);
+        send_message_k(U_CALC,send_buffer,2); // send u calc msg
         //if ref change is for you, change your reference
         if(recv_buffer[1] == node_address){
           r = recv_buffer[2];
@@ -599,8 +665,9 @@ void loop() {
     u_ff = calculate_u(r, 0);           // calculate your new u based on other nodes' u's
     U_ITERATIONS ++;
     U_RECEIVED = 0;
-    //pack message (TO DO!)
-    send_message_k(U_CALC,send_buffer,0); // send u calc msg
+    //pack message 
+    msg_to_bytes_k( u_ff, send_buffer, 2, 0);
+    send_message_k(U_CALC,send_buffer,2); // send u calc msg
     delay(50);
   }
   //Serial.print("U_ITERATIONS: ");Serial.println(U_ITERATIONS);
