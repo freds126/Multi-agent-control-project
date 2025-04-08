@@ -524,6 +524,7 @@ int readline(int readch, char *buffer, int len) {
 
 void loop() {
   int u_ff_final{0};
+  float d{0};
   int sender_id;
   uint8_t recv_buffer[8], send_buffer[8]; 
   if (readline(Serial.read(), buf, 20) > 0) {
@@ -560,7 +561,7 @@ void loop() {
       }
       if ((recv_buffer[0] == U_CALC)) {
         int u_recv;
-        for(i=0;i<3;i++){
+        for(i=0;i<NUMBER_OF_NODES;i++){
           if(nodes[i].node_address==sender_id){
             nodes[i].u = bytes_to_msg_k(recv_buffer,2, 1);
             u_recv = nodes[i].u;
@@ -575,7 +576,6 @@ void loop() {
         //send message
       }
       else if ((recv_buffer[0] == REF_CHANGE)) {
-        float d = 0;
         u_ff = calculate_u(r, d);
         U_ITERATIONS = 0;
         //pack message 
@@ -598,7 +598,7 @@ void loop() {
   }
   //Serial.print("U_RECEIVED: ");Serial.println(U_RECEIVED);
   if (U_RECEIVED >= 2) {
-    u_ff = calculate_u(r, 0);           // calculate your new u based on other nodes' u's
+    u_ff = calculate_u(r, d);           // calculate your new u based on other nodes' u's
     //Serial.print("U_RECEIVED >= ");Serial.println(u_ff, 9);
     
     //pack message 
@@ -639,6 +639,14 @@ void loop() {
     avg_lux += readBuffer[i];
   }
   avg_lux /= NUM_SAMPLES;
+  d=avg_lux;
+  for(i=0;i<NUMBER_OF_NODES;i++){
+    d -= nodes[i].gain*nodes[i].u;
+  }
+  if(d<0){
+    d=0;
+  }
+
 
 
   curr_time = millis();
@@ -655,10 +663,17 @@ void loop() {
       }
       int pwm = (int)u;
       analogWrite(LED_PIN, pwm);
+      for(i=0;i<NUMBER_OF_NODES;i++){
+        if(nodes[i].node_address==node_address){
+          nodes[i].u = u;
+        }
+      }
       Serial.print(" ");Serial.println(0);
       Serial.print("L:");Serial.println(avg_lux);
       Serial.print("u:");Serial.println(u);
       Serial.print("r:");Serial.println(r);
+      Serial.print("d:");Serial.println(d);
+      Serial.print("uff:");Serial.println(u_ff);
     }
   }
 }
