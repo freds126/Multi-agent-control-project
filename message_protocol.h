@@ -9,5 +9,7 @@
 #define U_CALC 5
 #define REF_CHANGE 6
 #define CMD 7
+#define U_OPT_DA 8
+#define LAMBDA_OPT_DA 9
 
 #endif
