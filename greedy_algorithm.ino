@@ -24,6 +24,7 @@ const int writeFreq = 30000;
 const int LED_PIN=15;
 int u = 0;
 int u_ff = 0;
+int u_pid = 0;
 int U_ITERATIONS=0;
 int U_RECEIVED = 0;
 int MAX_ITER=10;
@@ -609,7 +610,7 @@ void loop() {
     //pack message 
     if (U_ITERATIONS < MAX_ITER) {        // set the agreed upon u
       msg_to_bytes_k( u_ff, send_buffer, 2, 0);
-      send_message_k(U_CALC,send_buffer,0); // send u calc msg
+      send_message_k(U_CALC,send_buffer,2); // send u calc msg
       //debug
       u_count_sent++;
       //Serial.print("u sent ");Serial.println(u_count_sent);
@@ -624,7 +625,7 @@ void loop() {
   
     //msg_to_bytes_k( u_ff, send_buffer, 2, 0);
     //send_message_k(U_CALC,send_buffer,0); 
-    u_ff_final = u_ff - u;
+    u_ff_final = u_ff - u_pid;
     //analogWrite(LED_PIN, u);
     //Serial.print("u_ff : ");Serial.println(u_ff);
     float read_adc = analogRead(A0);
@@ -634,8 +635,8 @@ void loop() {
 
   }
    if(control_bool==1){
-     u = my_pid.compute_control(r, avg_lux);
-     u += u_ff;
+     u_pid = my_pid.compute_control(r, avg_lux);
+     u = u_ff_final + u_pid;
      //u = u_ff;
      if(u<0){
        u=0;
@@ -683,9 +684,9 @@ void loop() {
         //Serial.println("U_CALC");
         for(i=0;i<NUMBER_OF_NODES;i++){
           if(nodes[i].node_address==sender_id){
-            float temp = bytes_to_msg_k(recv_buffer,2, 1);
+            int temp =  bytes_to_msg_k(recv_buffer,2, 1);
             //Serial.print("temp: ");Serial.println(temp);
-            nodes[i].u = temp;//bytes_to_msg_k(recv_buffer,2, 1);
+            nodes[i].u =  bytes_to_msg_k(recv_buffer,2, 1);//bytes_to_msg_k(recv_buffer,2, 1);
             u_recv = nodes[i].u;
             //nodes[i].u = recv_buffer[1];
             U_RECEIVED ++;
