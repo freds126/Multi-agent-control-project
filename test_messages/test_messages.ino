@@ -78,7 +78,7 @@ double real_voltage,lux_sum=0, duty_cycle=0, G0_true;
 float Energy{0}, v_error{0},flicker{0};
 //Create a pid controller
 pid my_pid {0.01, 15, 1.1 , 0.25 ,0,0.2};
-int r {0};
+int r {0}, my_lower_bound_r{0};
 /*************************************************************************************** */
 /*int calculate_ref_dual(float d){
 float lux=d;
@@ -448,6 +448,8 @@ void check_command(char* buff) {
     char *t = strtok(buff, del);
     if (t[0]=='R'){
       analogWrite(LED_PIN, 0);
+      u = 0;
+      r = 0;
       send_message_k(CMD_R, send_buffer, 0);
       NUM_ACTIVE_NODES=1;
       for (int i = 1;i < NUMBER_OF_NODES;i++) {
@@ -464,11 +466,14 @@ void check_command(char* buff) {
       for (int i = 0;i <NUMBER_OF_NODES ;i++) {
         Serial.print("node: ");Serial.print(nodes[i].node_address);Serial.print(" active: ");Serial.println(nodes[i].active);
       }
-    
+      
+      delay(1000);
       //calculate lux at 0
       int pwm_value=0,acks=0,light_on=0,light_off=0,sender_id;
       float read_adc = analogRead(A0);
       float Lux0=analogToLux(read_adc),LuxMax;
+      Serial.print("lux0: ");Serial.println(Lux0);
+
       delay(3000);
 
       for (int i = 0;i < NUMBER_OF_NODES;i++) {
@@ -1037,7 +1042,7 @@ void loop() {
      Serial.print("uff_final:");Serial.println(u_ff_final);
      Serial.print("uff:");Serial.println(u_ff);
      */
-     
+     /*
      // formatted for matlab
      Serial.print(avg_lux);Serial.print(" ");
      Serial.print(u);Serial.print(" ");
@@ -1045,7 +1050,7 @@ void loop() {
      Serial.print(d);Serial.print(" ");
      Serial.print(u_ff_final);Serial.print(" ");
      Serial.println(old_disturbance);
-     
+     */
    }
   N++;
   lux_saved.push(avg_lux);
@@ -1169,6 +1174,8 @@ void loop() {
 		
       case CMD_R: {
         analogWrite(LED_PIN, 0);
+        u= 0;
+        r=0;
         NUM_ACTIVE_NODES=1;
         for (int i = 1;i < NUMBER_OF_NODES;i++) {
           nodes[i].active = 0;
@@ -1186,9 +1193,11 @@ void loop() {
         }
         uint8_t data[1] ,recv_buffer[8], send_buffer[8]; 
         //calculate lux at 0
+        delay(1000);
         int pwm_value=0,acks=0,light_on=0,light_off=0,sender_id;
         float read_adc = analogRead(A0);
         float Lux0=analogToLux(read_adc),LuxMax;
+        Serial.print("lux0: ");Serial.println(Lux0);
         delay(3000);
 
         for (int i = 0;i < NUMBER_OF_NODES;i++) {
@@ -1477,7 +1486,7 @@ void loop() {
   if(d<0){
     d=0;
   }  
-  
+  Serial.println(disturbance_change);
   if (old_disturbance > d) {
     if (old_disturbance - d > MAX_DISTURBANCE){
       msg_to_bytes_k(node_address, send_buffer, 1, 0);
