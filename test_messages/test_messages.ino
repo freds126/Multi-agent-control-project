@@ -2,7 +2,7 @@
 #include "pid.h"
 #include "message_protocol.h"
 #include <CircularBuffer.hpp>
-#define NUMBER_OF_NODES 3
+#define NUMBER_OF_NODES 3 
 
 pico_unique_board_id_t pico_board_id; // full id
 uint8_t node_address; // short id
@@ -14,8 +14,13 @@ MCP2515::ERROR err;
 unsigned long prev_time = 0;
 unsigned long curr_time = 0;
 uint8_t unsigned long time_to_write;
-unsigned long write_delay {1000};
+unsigned long write_delay {1000};   
 const int BUFSZ = 100;
+
+bool print_bool = 0;
+bool print_matlab = 0;
+bool print_Serial_plotter = 0;
+
 char printbuf[BUFSZ];
 MCP2515 can0 {spi0, 17, 19, 16, 18, 10000000};
 uint8_t errorFlags;
@@ -24,6 +29,7 @@ const int writeFreq = 30000;
 const int LED_PIN=15;
 const int MAX_DISTURBANCE = 20;
 int DUAL_ITERATIONS = 0;
+
 int u = 0;
 int u_ff = 0;
 int u_pid = 0;
@@ -33,14 +39,16 @@ int U_OPT_RECEIVED = 0;
 int U_LAMBDA_RECEIVED = 0;
 int U_ITERATIONS_OPT = 0;
 int MAX_ITER=10;
-bool disturbance_change = 1;
 int u_ff_final{0};
+
 float d{0};
 float old_disturbance{0};
+bool disturbance_change = 1;
+
 const int NUM_SAMPLES = 100;
 float readBuffer[NUM_SAMPLES]= {0};
 int sampleIndex = 0;
-int u_count_recv=0, u_count_sent=0;
+
 struct nodes_struct {
   int node_address;
   bool active;
@@ -52,15 +60,18 @@ struct nodes_struct {
   float lambda{0};
   float lambda_k{0};
 };
+
 nodes_struct nodes[3];
+
 int u_opt;
 float alpha = 200, q=0.015; // step size for primal update
-//int cost{1};
 float my_lambda{0};
 int lowerBoundOccupied =  30;  
 int lowerBoundUnoccupied = 5;
 int currentIlluminanceLowerBound = 5;
 int energyCost=5;
+
+
 /*****************************my old variables********************************************/
 //data variables
 CircularBuffer<float,6000> lux_saved;  
@@ -82,7 +93,11 @@ float Energy{0}, v_error{0},flicker{0};
 //Create a pid controller
 pid my_pid {0.01, 15, 1.1 , 0.25 ,0,0.2};
 int r {0};
+
+
 /*************************************************************************************** */
+
+
 int calculate_ref_dual(float d){
   float lux=d;
   for(i=0;i<NUMBER_OF_NODES;i++){
@@ -90,6 +105,7 @@ int calculate_ref_dual(float d){
   }
   return(lux);
 }
+
 
 /*dual ascen algorithm*/
 int compute_u_dual(float d) {
@@ -122,19 +138,21 @@ int compute_u_dual(float d) {
   return u_opt_new;
 }
 
+
 float compute_l_dual(float d) {
   // Gradient-based dual update
   float sum=0, lambda ;
   for(i=0;i<NUMBER_OF_NODES;i++){
       sum += -(nodes[i].u_opt * nodes[i].gain);
   }
-  
   lambda= my_lambda+ alpha*(sum-d+currentIlluminanceLowerBound);
   if(lambda <0){
     lambda=0;
   }
   return lambda;
 }
+
+
 /*calculates the PWM needed to reach the reference based on the other luminaires
 (greedy algorithm)*/
 int calculate_u(int r, float d){
@@ -147,7 +165,6 @@ int calculate_u(int r, float d){
       u+= (r - d);
     }
     else{
-      //u += nodes[i].gain * nodes[i].u;
       u -= nodes[i].gain * nodes[i].u;
     }
   }
@@ -161,10 +178,12 @@ int calculate_u(int r, float d){
   return(u);
 }
 
+
 float Get_Gain(float Lux0, float LuxMax){
   float Gain=(LuxMax-Lux0)/4095.0;
   return Gain;
 }
+
 
 void setup() {
   pico_get_unique_board_id(&pico_board_id);
@@ -178,24 +197,20 @@ void setup() {
   can0.setBitrate(CAN_1000KBPS);
   can0.setNormalMode(); //setLoopbackMode()debug
   unsigned long current_time = millis();
+  uint8_t data[1] ,recv_buffer[8], send_buffer[8]; 
   time_to_write = current_time + write_delay;
-  
- 
   for (int i = 1;i < NUMBER_OF_NODES;i++) {
     nodes[i].active = 0;
-    nodes[i].node_address = -1;
-    
+    nodes[i].node_address = -1;  
   }
   nodes[0].node_address = node_address;
   nodes[0].active = 1;
-
   wake_up();  
   Serial.println("Wake up finished...");
   Serial.println("nodes: ");
   for (int i = 0;i <NUMBER_OF_NODES ;i++) {
     Serial.print("node: ");Serial.print(nodes[i].node_address);Serial.print(" active: ");Serial.println(nodes[i].active);
   }
-  uint8_t data[1] ,recv_buffer[8], send_buffer[8]; 
   //calculate lux at 0
   int pwm_value=0,acks=0,light_on=0,light_off=0,sender_id;
   float read_adc = analogRead(A0);
@@ -208,7 +223,6 @@ void setup() {
       analogWrite(LED_PIN, pwm_value);
       //send message saying the light is turned on
       send_message_k(GAIN_START, send_buffer,0); // send wake up msg
-
       delay(1000);
       read_adc = analogRead(A0);
       LuxMax=analogToLux(read_adc);
@@ -220,14 +234,12 @@ void setup() {
           if ((recv_buffer[0] == GAIN_ACK))
             acks++;
         }
-      }
-      
+      } 
       acks=0;
       pwm_value=0;
       analogWrite(LED_PIN, pwm_value);
       //send message saying the light is turned off
       send_message_k(GAIN_STOP,send_buffer,0); // send wake up msg
-
     }
     else{
       //wait for message saying the light is turned on
@@ -257,7 +269,6 @@ void setup() {
       delay(500);//dont know if its necessary because if this node is next he could send a message right after
     }
   }
-  //Serial.print("My node is: ")Serial.println(node_address);
   for (int i = 0;i < NUMBER_OF_NODES;i++) {
     Serial.print("gain to node: ");Serial.print(nodes[i].node_address);Serial.print(" ");Serial.println(nodes[i].gain,7);
   }
@@ -277,6 +288,7 @@ int can_frame_to_msg(can_frame * frm, uint8_t * b ) {
   return(id);
 }
 
+
 /*reads part of the byte vector "b" from a received message starting at "start_index"
 and converts it to an integer, you have to specify how many bytes you want to convert at a time
 Returns the message as an integer
@@ -290,6 +302,8 @@ int bytes_to_msg_k(uint8_t * b, int n_bytes, int start_index) {
   }
   return(message_value_int);
 }
+
+
 void msg_to_bytes_string(char* msg, uint8_t * bytes,int n_bytes,int start_index){
   int k=0;
   for(int i= start_index;i<start_index+n_bytes;i++){ // n_bytes is size of msg, excluding msg type
@@ -297,6 +311,7 @@ void msg_to_bytes_string(char* msg, uint8_t * bytes,int n_bytes,int start_index)
     k++;
   }
 }
+
 
 /*packs an integer "msg" to "n_bytes" bytes, starting at "start_index" of "bytes" vector
 note: it's the reverse operation of bytes_to_msg_k*/
@@ -307,28 +322,23 @@ void msg_to_bytes_k(uint32_t msg, uint8_t * bytes,int n_bytes, int start_index) 
     k++;
   }
 } 
+
+
 /*sends a byte vector "m_bytes" of size "m_size" as a message of type "messag_type" */
 void send_message_k(unsigned int message_type, uint8_t* m_bytes, int m_size){
   canMsgTx.can_dlc = m_size + 1; // m_size is size of msg, excluding msg_type
   canMsgTx.can_id = node_address;
   //send message
   canMsgTx.data[0] = message_type;
-
   for(int i=0;i<m_size;i++){
     canMsgTx.data[i+1]=m_bytes[i];
   }
-  /*
-  if (message_type == REF_CHANGE) {
-    Serial.print("sent id: ");Serial.print(node_address);Serial.print(" | sent type ");Serial.print(canMsgTx.data[0]);
-    if(m_size>0) {
-      Serial.print(" | sent ack id: ");Serial.println(canMsgTx.data[1]);
-    }  // debugging
-  }*/
   err = can0.sendMessage(&canMsgTx);
   if (err != MCP2515::ERROR_OK) {
-      //Serial.println("Failed to send message.");
+      Serial.println("Failed to send message.");
   }
 }
+
 
 float analogToLux(int read_adc) {
   float b=6.1,m=-0.8,vcc = 3.3,R=10000;
@@ -337,6 +347,7 @@ float analogToLux(int read_adc) {
   float Lux = pow(10,(log10(Rl)-b)/m);
   return Lux; 
 }
+
 
 void wake_up() {
   unsigned long send_delay = 1000;
@@ -347,18 +358,15 @@ void wake_up() {
 
   while (NUM_ACTIVE_NODES < NUMBER_OF_NODES) {
     curr_time = millis();
-
     // Send wakeup message periodically
     if (curr_time - prev_time > 10) {
       prev_time = curr_time;
       send_message_k(WAKEUP_M, send_buffer, 0); // broadcast wake-up
       //delay(100);
     }
-
     // Listen for incoming messages
     while ((err = can0.readMessage(&canMsgRx)) == MCP2515::ERROR_OK) {
       sender_id = can_frame_to_msg(&canMsgRx, recv_buffer);
-
       // If received message is a wake-up message
       if (recv_buffer[0] == WAKEUP_M) {
         // Check if sender is already in the list
@@ -369,7 +377,6 @@ void wake_up() {
             break;
           }
         }
-
         // If sender is new, add to nodes list
         if (!already_known) {
           for (int i = 0; i < NUMBER_OF_NODES; i++) {
@@ -386,11 +393,9 @@ void wake_up() {
       }
     }
   }
-
   // Final wake-up message to ensure everyone hears it
   delay(100);
   send_message_k(WAKEUP_M, send_buffer, 0);
-
   // Sort the nodes array by node_address using bubble sort
   for (int i = 0; i < NUMBER_OF_NODES - 1; i++) {
     for (int j = 0; j < NUMBER_OF_NODES - i - 1; j++) {
@@ -402,6 +407,8 @@ void wake_up() {
     }
   }
 }
+
+
 //output saved data from circular buffer
 int get_data() {
   float lux_check, r_check, u_check,t_check;
@@ -437,20 +444,15 @@ int get_data() {
   float Energy=P_max*e_sum;
   float v_error=v_sum/N;
   float flicker=f_k_sum/N;
-  //Serial.println("Energy;Flicker;Visibility");
-  //Serial.print(e_sum);Serial.print(";");
-  //Serial.print( flicker,8 );Serial.print(";");
-  //Serial.println(v_error);
-
   return 0;
 }
+
+
 //Executes commands specified by the user
 //write the n
 void check_command(char* buff) {
-  bool print_bool = 0;
   const char *del = " ";
-  uint8_t send_buffer[7], recv_buffer[7];
-  
+  uint8_t send_buffer[7], recv_buffer[7]; 
   // First token: target node id
   char *t = strtok(buff, del);
   if (t[0]=='R'){
@@ -461,35 +463,28 @@ void check_command(char* buff) {
     NUM_ACTIVE_NODES=1;
     for (int i = 1;i < NUMBER_OF_NODES;i++) {
       nodes[i].active = 0;
-      nodes[i].node_address = -1;
-      
+      nodes[i].node_address = -1;  
     }
     nodes[0].node_address = node_address;
     nodes[0].active = 1;
-
     wake_up();  
     Serial.println("Wake up finished...");
     Serial.println("nodes: ");
     for (int i = 0;i <NUMBER_OF_NODES ;i++) {
       Serial.print("node: ");Serial.print(nodes[i].node_address);Serial.print(" active: ");Serial.println(nodes[i].active);
     }
-    
     delay(1000);
     //calculate lux at 0
     int pwm_value=0,acks=0,light_on=0,light_off=0,sender_id;
     float read_adc = analogRead(A0);
     float Lux0=analogToLux(read_adc),LuxMax;
-    Serial.print("lux0: ");Serial.println(Lux0);
-
     delay(3000);
-
     for (int i = 0;i < NUMBER_OF_NODES;i++) {
       if(node_address==nodes[i].node_address){
         pwm_value=4095;
         analogWrite(LED_PIN, pwm_value);
         //send message saying the light is turned on
         send_message_k(GAIN_START, send_buffer,0); // send wake up msg
-
         delay(1000);
         read_adc = analogRead(A0);
         LuxMax=analogToLux(read_adc);
@@ -502,7 +497,6 @@ void check_command(char* buff) {
               acks++;
           }
         }
-        
         acks=0;
         pwm_value=0;
         analogWrite(LED_PIN, pwm_value);
@@ -538,17 +532,14 @@ void check_command(char* buff) {
         delay(500);//dont know if its necessary because if this node is next he could send a message right after
       }
     }
-    //Serial.print("My node is: ")Serial.println(node_address);
     for (int i = 0;i < NUMBER_OF_NODES;i++) {
       Serial.print("gain to node: ");Serial.print(nodes[i].node_address);Serial.print(" ");Serial.println(nodes[i].gain,7);
     }
     return;
   }
   int target_node_id = atoi(t);
-  
   uint8_t bytes[7];
   float time, disturbance;
-  
   // Second token: command letter
   t = strtok(nullptr, del);
   switch(t[0]){
@@ -598,12 +589,10 @@ void check_command(char* buff) {
           msg_to_bytes_k(target_node_id, bytes, 1, 0);
           msg_to_bytes_k(val, bytes, 1, 1);
           send_message_k(REF_CHANGE, bytes, 2);
-          if (print_bool) {
-              Serial.print("Forwarding r: Set reference to ");
-              Serial.print(val);
-              Serial.print(" for node ");
-              Serial.println(target_node_id);
-          }
+          Serial.print("Forwarding r: Set reference to ");
+          Serial.print(val);
+          Serial.print(" for node ");
+          Serial.println(target_node_id);
           u_ff = calculate_u(r, d);
           msg_to_bytes_k( u_ff, bytes, 2, 0);
           send_message_k(U_CALC,bytes,2);
@@ -669,11 +658,13 @@ void check_command(char* buff) {
           msg_to_bytes_k(target_node_id, bytes, 1, 0);
           msg_to_bytes_k(val, bytes, 1, 1);
           send_message_k(CMD_SET_OCCUPANCY, bytes, 2);
-          Serial.print("Forwarding o: Set occupancy to ");
-          Serial.print(val);
-          Serial.print(" for node ");
-          Serial.println(target_node_id);
-        }
+          if(1){
+            Serial.print("Forwarding o: Set occupancy to ");
+            Serial.print(val);
+            Serial.print(" for node ");
+            Serial.println(target_node_id);
+          }
+          }
       }
       break;
     }
@@ -933,31 +924,11 @@ void loop() {
   uint8_t recv_buffer[8], send_buffer[8]; 
   if(Serial.available()){
     if (readline(Serial.read(), buf, 20) > 0) {
-      //Serial.print("You entered: >");
-      //Serial.print(buf);
-      //Serial.println("<");
       check_command(buf);
     }
   }
   int N=0;
   float e_sum=0,v_sum=0,f_k_sum=0;
-  //Serial.println("start...");
-
-  /* DEGBUGGING
-  float read_adc = analogRead(A0);
-  float lux = analogToLux(read_adc);
-  float my_gain;
-  Serial.print("read lux: ");Serial.println(lux);
-  for(i=0;i<3;i++){
-    if(nodes[i].node_address==node_address){
-      my_gain=nodes[i].gain;
-    }
-  }
-  Serial.print("expected: ");Serial.println(u*my_gain);
-  delay(500);
-  Serial.print("u: ");Serial.println(u);
-  Serial.print("My gain: ");Serial.println(my_gain, 7);
-  */
  curr_time = millis();
  if (curr_time - prev_time > 10) {
    prev_time = curr_time;
@@ -991,100 +962,66 @@ void loop() {
         u_opt= compute_u_dual(d);
         //pack message
         msg_to_bytes_k( u_opt, send_buffer, 2, 0);
-        send_message_k(U_OPT_DA,send_buffer,2); // send u calc msg
+        send_message_k(U_OPT_DA,send_buffer,2); // send u opt msg
         DUAL_ITERATIONS=0;
       }
     }
-    
     if (U_RECEIVED >= NUMBER_OF_NODES-1) {
-      u_ff = calculate_u(r, d);           // calculate your new u based on other nodes' u's
-      //Serial.print("U_RECEIVED >= ");Serial.println(u_ff, 9);
-      
+      u_ff = calculate_u(r, d);           // calculate your new u based on other nodes' u's    
       //pack message 
       if (U_ITERATIONS < MAX_ITER) {        // set the agreed upon u
         msg_to_bytes_k( u_ff, send_buffer, 2, 0);
         send_message_k(U_CALC,send_buffer,2); // send u calc msg
-        //debug
-        u_count_sent++;
-        //Serial.print("u sent ");Serial.println(u_count_sent);
       }
       U_RECEIVED = 0;
       U_ITERATIONS ++;
-
-
     }
     if (U_ITERATIONS == MAX_ITER) {  
-      //Serial.print("U_ITERATIONS: ");Serial.println(U_ITERATIONS);
       old_disturbance = d;
       disturbance_change = 1;
-      //msg_to_bytes_k( u_ff, send_buffer, 2, 0);
-      //send_message_k(U_CALC,send_buffer,0); 
       u_ff_final = u_ff - u_pid;
-      //analogWrite(LED_PIN, u);
-      //Serial.print("u_ff : ");Serial.println(u_ff);
       float read_adc = analogRead(A0);
       float lux_final = analogToLux(read_adc);
-      //Serial.print("Lux: ");Serial.println(lux_final);
       U_ITERATIONS ++;
-
     }
     if (U_OPT_RECEIVED >= NUMBER_OF_NODES-1) {
-      
       my_lambda=compute_l_dual(d);
       float lambda_x_gain;
       int my_lambda_int;
       //pack message 
-      if (DUAL_ITERATIONS < MAX_ITER*10) {        // set the agreed upon u
-
+      if (DUAL_ITERATIONS < MAX_ITER*10) {       
         for(i =0; i < NUMBER_OF_NODES; i++) {
           if (nodes[i].node_address != node_address) {
             my_lambda_int = (int) (nodes[i].gain*my_lambda*1000);
             msg_to_bytes_k( nodes[i].node_address, send_buffer, 1, 0 );
             msg_to_bytes_k( my_lambda_int, send_buffer, 4, 1 );
-            send_message_k(LAMBDA_OPT_DA,send_buffer,5); // send u calc msg
-            Serial.print("my_lambda_int sent");Serial.println(my_lambda);
-
+            send_message_k(LAMBDA_OPT_DA,send_buffer,5); // send lambda msg
           }
-        }
-
-        //msg_to_bytes_k( my_lambda_int, send_buffer, 4, 0 );
-        //send_message_k(LAMBDA_OPT_DA,send_buffer,4); // send u calc msg
-        //debug
-        u_count_sent++;
-        
+        }        
       }
       U_OPT_RECEIVED = 0;
     }
     //U_LAMBDA_RECEIVED ++;
     if (U_LAMBDA_RECEIVED >= NUMBER_OF_NODES-1) {
-    
       u_opt= compute_u_dual(d);
       //pack message 
-      if (DUAL_ITERATIONS < MAX_ITER*10) {        // set the agreed upon u
+      if (DUAL_ITERATIONS < MAX_ITER*10) {        
         msg_to_bytes_k( u_opt, send_buffer, 2, 0);
-        send_message_k(U_OPT_DA,send_buffer,2); // send u calc msg
-        //debug
-        u_count_sent++;
-        //Serial.print("u sent ");Serial.println(u_count_sent);
-        Serial.print("DUAL_ITERATIONS ");Serial.println(DUAL_ITERATIONS);
+        send_message_k(U_OPT_DA,send_buffer,2); 
       }
       U_LAMBDA_RECEIVED = 0;
       DUAL_ITERATIONS ++;
     }
     if (DUAL_ITERATIONS == MAX_ITER*10) {  
-      //Serial.print("U_ITERATIONS: ");Serial.println(U_ITERATIONS);
-      old_disturbance = d;
-      disturbance_change = 1;
       r=calculate_ref_dual(d);
-      Serial.print("DUAL_ITERATIONS final ");Serial.print(r);Serial.print(" ");Serial.println(DUAL_ITERATIONS);
+      if(r<currentIlluminanceLowerBound) {
+        r =currentIlluminanceLowerBound;
+      }
       DUAL_ITERATIONS ++;
-
     }
     if(control_bool==1){
       u_pid = my_pid.compute_control(r, avg_lux);
-      //u = u_ff_final + u_pid;
       u= u_pid;
-      //u = u_ff;
       if(u<0){
         u=0;
       }
@@ -1097,28 +1034,26 @@ void loop() {
         if(nodes[i].node_address==node_address){
           nodes[i].u = u;
         }
-      }
-      
+      }   
       // formatted for serial plotter
-      /*
-      Serial.print(" ");Serial.println(0);
-      Serial.print("L:");Serial.println(avg_lux);
-      Serial.print("u:");Serial.println(u);
-      Serial.print("r:");Serial.println(r);
-      Serial.print("uff_final:");Serial.println(u_ff_final);
-      Serial.print("uff:");Serial.println(u_ff);
-      */
-      /*
+      if(print_Serial_plotter) {
+        Serial.print(" ");Serial.println(0);
+        Serial.print("L:");Serial.println(avg_lux);
+        Serial.print("u:");Serial.println(u);
+        Serial.print("r:");Serial.println(r);
+        Serial.print("uff_final:");Serial.println(u_ff_final);
+        Serial.print("uff:");Serial.println(u_ff);
+      }
       // formatted for matlab
-      Serial.print(avg_lux);Serial.print(" ");
-      Serial.print(u);Serial.print(" ");
-      Serial.print(r);Serial.print(" ");
-      Serial.print(d);Serial.print(" ");
-      Serial.print(u_ff_final);Serial.print(" ");
-      Serial.print(old_disturbance);Serial.print(" ");
-      Serial.println(disturbance_change);
-      */
-
+      if (print_matlab) {
+        Serial.print(avg_lux);Serial.print(" ");
+        Serial.print(u);Serial.print(" ");
+        Serial.print(r);Serial.print(" ");
+        Serial.print(d);Serial.print(" ");
+        Serial.print(u_ff_final);Serial.print(" ");
+        Serial.print(Energy, 7);Serial.print(" ");
+        Serial.println(" ");
+      }
     }
     N++;
     lux_saved.push(avg_lux);
@@ -1140,7 +1075,7 @@ void loop() {
         f_k_sum=f_k_sum+ abs(f_k_1)+ abs(f_k_2);
       }
     }
-    Energy=P_max*e_sum;
+    Energy=P_max*e_sum * energyCost ;
     v_error=v_sum/N;
     flicker=f_k_sum/N;
     if(print_lux_bool==1){
@@ -1150,41 +1085,24 @@ void loop() {
       Serial.print("u ");Serial.print(u/DAC_RANGE);Serial.print(" ");Serial.println(t);
     }
   }
-
   /*read messages*/
   while ((err = can0.readMessage(&canMsgRx)) == MCP2515::ERROR_OK) {        
     sender_id = can_frame_to_msg( &canMsgRx, recv_buffer );
-        
-    //Serial.print("recv type: ");Serial.print(recv_buffer[0]);Serial.print(" | recv ack id: ");Serial.print(recv_buffer[1]);Serial.print(" | sender id: ");Serial.println(sender_id);  
-    //Serial.println("Reading..");
-    /*if (recv_buffer[0] == REF_CHANGE) {
-    //Serial.print("REF_CHANGE: ");Serial.print(recv_buffer[1]);Serial.println(recv_buffer[2]);
-    }*/
     if ((recv_buffer[0] == U_CALC)) {
       int u_recv;
-      //Serial.println("U_CALC");
       for(i=0;i<NUMBER_OF_NODES;i++){
           if(nodes[i].node_address==sender_id){
-          int temp =  bytes_to_msg_k(recv_buffer,2, 1);
-          //Serial.print("temp: ");Serial.println(temp);
-          nodes[i].u =  bytes_to_msg_k(recv_buffer,2, 1);//bytes_to_msg_k(recv_buffer,2, 1);
+          nodes[i].u =  bytes_to_msg_k(recv_buffer,2, 1);
           u_recv = nodes[i].u;
-          //nodes[i].u = recv_buffer[1];
           U_RECEIVED ++;
-          //debug
-          u_count_recv++;
           }   
       } 
-    // Serial.print("u recv ");Serial.print(u_count_recv);Serial.println(u_recv);
     //send message
     }
     else if ((recv_buffer[0] == REF_CHANGE)) {
       //if the reference change is for you, change your reference
-      //Serial.println("REF_CHANGE");
       if(recv_buffer[1] == node_address){
           r = recv_buffer[2];
-          //Serial.println("REF_CHANGE");
-
       }
       /*****gready algorithm******/
       u_ff = calculate_u(r, d);
@@ -1192,55 +1110,34 @@ void loop() {
       //pack message 
       msg_to_bytes_k( u_ff, send_buffer, 2, 0);
       send_message_k(U_CALC,send_buffer,2); // send u calc msg
-
       /*****dual ascent algorithm******/
-      /*
-      U_ITERATIONS_OPT = 0;
-      u_opt=compute_u_dual(d);
-      //pack message 
-      msg_to_bytes_k( u_opt, send_buffer, 2, 0);
-      send_message_k(U_OPT_DA,send_buffer,2); // send u calc msg
-      */
-    
     }
     if ((recv_buffer[0] == U_OPT_DA)) {
       int u_opt_recv;
       for(i=0;i<NUMBER_OF_NODES;i++){
           if(nodes[i].node_address==sender_id){
-          
           nodes[i].u_opt = bytes_to_msg_k(recv_buffer,2, 1);
           u_opt_recv=nodes[i].u_opt;
           U_OPT_RECEIVED ++;
-          
           }   
       }
-      Serial.print("U_OPT_RECEIVED ");Serial.println(u_opt_recv);
     } 
     if ((recv_buffer[0] == LAMBDA_OPT_DA)) {
-
       float lambda_test;
       int lambda_k_int;
       if (recv_buffer[1] == node_address) {
         for(i=0;i<NUMBER_OF_NODES;i++){
           if(nodes[i].node_address==sender_id){
-          
             lambda_k_int= bytes_to_msg_k(recv_buffer,4, 2);
             nodes[i].lambda_k=(float) lambda_k_int/1000; 
             lambda_test=nodes[i].lambda_k;
-            U_LAMBDA_RECEIVED ++;
-          
-          
+            U_LAMBDA_RECEIVED ++; 
           }   
-        } 
-    
-        Serial.print("LAMBDA_OPT_DA ");Serial.println(lambda_test, 9);
+        }     
       }
-      //send message
     }
     else if ((recv_buffer[0] == LOWER_BOUND_CHANGE)) {
       //if the reference change is for you, change your reference
-      Serial.println("LOWER_BOUND_CHANGE");
-      //reset dual parameters
       for(i=0;i<NUMBER_OF_NODES;i++){
         nodes[i].u_opt= 0;
         nodes[i].lambda_k= 0;
@@ -1252,33 +1149,21 @@ void loop() {
       u_opt=compute_u_dual(d);
       //pack message 
       msg_to_bytes_k( u_opt, send_buffer, 2, 0);
-      send_message_k(U_OPT_DA,send_buffer,2); // send u calc msg
-      
-    
-    }
-    else if (recv_buffer[0] == CMD){
-        //transform recv_buffer[1] into string buff
-        //char *t = strtok(buff,del);
-        //target_node=atoi(t);
-        //if(target_node == node_address){
-        //  check_command(buff);
-        //}
+      send_message_k(U_OPT_DA,send_buffer,2);
     }
     switch (recv_buffer[0]) {
 		
       case CMD_R: {
-        analogWrite(LED_PIN, 0);
-        u= 0;
         r=0;
+        u= 0;
+        analogWrite(LED_PIN, 0);
         NUM_ACTIVE_NODES=1;
         for (int i = 1;i < NUMBER_OF_NODES;i++) {
           nodes[i].active = 0;
-          nodes[i].node_address = -1;
-          
+          nodes[i].node_address = -1; 
         }
         nodes[0].node_address = node_address;
         nodes[0].active = 1;
-
         wake_up();  
         Serial.println("Wake up finished...");
         Serial.println("nodes: ");
@@ -1286,21 +1171,18 @@ void loop() {
           Serial.print("node: ");Serial.print(nodes[i].node_address);Serial.print(" active: ");Serial.println(nodes[i].active);
         }
         uint8_t data[1] ,recv_buffer[8], send_buffer[8]; 
-        //calculate lux at 0
         delay(1000);
         int pwm_value=0,acks=0,light_on=0,light_off=0,sender_id;
         float read_adc = analogRead(A0);
         float Lux0=analogToLux(read_adc),LuxMax;
         Serial.print("lux0: ");Serial.println(Lux0);
         delay(3000);
-
         for (int i = 0;i < NUMBER_OF_NODES;i++) {
           if(node_address==nodes[i].node_address){
             pwm_value=4095;
             analogWrite(LED_PIN, pwm_value);
             //send message saying the light is turned on
             send_message_k(GAIN_START, send_buffer,0); // send wake up msg
-
             delay(1000);
             read_adc = analogRead(A0);
             LuxMax=analogToLux(read_adc);
@@ -1313,13 +1195,11 @@ void loop() {
                   acks++;
               }
             }
-            
             acks=0;
             pwm_value=0;
             analogWrite(LED_PIN, pwm_value);
             //send message saying the light is turned off
             send_message_k(GAIN_STOP,send_buffer,0); // send wake up msg
-
           }
           else{
             //wait for message saying the light is turned on
@@ -1346,15 +1226,15 @@ void loop() {
               }
             }
             light_off=0;
-            delay(500);//dont know if its necessary because if this node is next he could send a message right after
+            delay(500);
           }
         }
-        //Serial.print("My node is: ")Serial.println(node_address);
         for (int i = 0;i < NUMBER_OF_NODES;i++) {
           Serial.print("gain to node: ");Serial.print(nodes[i].node_address);Serial.print(" ");Serial.println(nodes[i].gain,7);
         }
         break;
       }
+
       case CMD_SET_PWM: {
         if (recv_buffer[1] == node_address) {
         int val = bytes_to_msg_k(recv_buffer, 2, 2);
@@ -1378,8 +1258,8 @@ void loop() {
       case CMD_SET_OCCUPANCY: {
         if (recv_buffer[1] == node_address) {
         occupancy_bool = recv_buffer[2];
-        Serial.print("CMD_SET_OCCUPANCY: ");
-        Serial.println(occupancy_bool);
+        if(print_bool) {Serial.print("CMD_SET_OCCUPANCY: ");
+        Serial.println(occupancy_bool);}
         }
         break;
       }
@@ -1424,8 +1304,7 @@ void loop() {
         }
         break;
       }
-      
-      
+
       // New message for setting lower bound illuminance for occupied state.
       case CMD_SET_OCCUPIED_LB: {
         if (recv_buffer[1] == node_address) {
@@ -1453,8 +1332,10 @@ void loop() {
         if (recv_buffer[1] == node_address) {
           int val = bytes_to_msg_k(recv_buffer, 2, 2);
           energyCost = (float)val;
-          Serial.print("CMD_SET_ENERGY_COST: ");
-          Serial.println(energyCost);
+          if (print_bool) {
+            Serial.print("CMD_SET_ENERGY_COST: ");
+            Serial.println(energyCost);
+          }
           for(i=0;i<NUMBER_OF_NODES;i++){
             nodes[i].u_opt= 0;
             nodes[i].lambda_k= 0;
@@ -1472,11 +1353,10 @@ void loop() {
 
       case CMD_GET_VALUE: {
         if (recv_buffer[1] == node_address) {
-        uint8_t send_buffer[2]; // send_buffer[0]: node id, send_buffer[1]: value
+        uint8_t send_buffer[2]; 
         int valToSend = 0;
         switch (recv_buffer[2]) {
           case 'u': {
-          // Calculate duty cycle percentage as an integer.
           valToSend = u;
           break;
           }
@@ -1570,15 +1450,11 @@ void loop() {
         break;
       }
 	  }
-  }
-  //Serial.print("U_RECEIVED: ");Serial.println(U_RECEIVED);
-  
+  }  
   float y = analogRead(A0);
   float L = analogToLux(y);
-
   readBuffer[sampleIndex] = L;
   sampleIndex = (sampleIndex + 1) % NUM_SAMPLES;
-
   // compute moving average of input reading
   for (int i = 0; i < NUM_SAMPLES; i++) {
     avg_lux += readBuffer[i];
@@ -1596,8 +1472,6 @@ void loop() {
       msg_to_bytes_k(node_address, send_buffer, 1, 0);
       msg_to_bytes_k(100, send_buffer, 1, 1);
       send_message_k(REF_CHANGE, send_buffer, 2);
-      //msg_to_bytes_k( u_ff, send_buffer, 2, 0);
-      //send_message_k(U_CALC, send_buffer,2);
       if (disturbance_change) U_ITERATIONS = 0;
       disturbance_change = 0;
     }
@@ -1607,10 +1481,6 @@ void loop() {
       msg_to_bytes_k(node_address, send_buffer, 1, 0);
       msg_to_bytes_k(100, send_buffer, 1, 1);
       send_message_k(REF_CHANGE, send_buffer, 2);
-      //u_ff = calculate_u(r, d);
-      //msg_to_bytes_k( u_ff, send_buffer, 2, 0);
-      //send_message_k(U_CALC, send_buffer,2);
-
       if (disturbance_change) U_ITERATIONS = 0;
       disturbance_change = 0;
     }

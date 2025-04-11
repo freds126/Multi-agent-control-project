@@ -67,7 +67,7 @@ int read_adc, Rl,i=0, occupancy_bool=1, control_bool=1,print_lux_bool=0,print_u_
 double real_voltage,lux_sum=0, duty_cycle=0, G0_true;
 float Energy{0}, v_error{0},flicker{0};
 //Create a pid controller
-pid my_pid {0.01, 15, 1.1 , 0.25 ,0,0.2};
+pid my_pid {0.01, 150, 1.1 , 0.25 ,0,0.2};
 int r {0};
 /*************************************************************************************** */
 
