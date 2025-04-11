@@ -11,6 +11,7 @@
 #define CMD 7
 #define U_OPT_DA 8
 #define LAMBDA_OPT_DA 9
+#define LOWER_BOUND_CHANGE 10
 #define CMD_R 0x19
 #define CMD_SET_PWM         0x20  // For 'u'
 //#define REF_CHANGE          0x21  // For 'r'
