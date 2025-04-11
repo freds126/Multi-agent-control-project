@@ -54,7 +54,7 @@ struct nodes_struct {
 };
 nodes_struct nodes[3];
 int u_opt;
-float alpha = 200, q=0.15; // step size for primal update
+float alpha = 200, q=0.015; // step size for primal update
 //int cost{1};
 float my_lambda{0};
 int lowerBoundOccupied =  30;  
